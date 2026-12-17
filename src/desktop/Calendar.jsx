@@ -201,34 +201,24 @@ function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
         background: t.tint,
       }}
     >
-      {e.split ? (
-        <>
-          <div className="text-[13px] font-medium text-ink">{fmtDur(entryMinutes(e, now))} billed across 2 tasks</div>
-          <div className="mt-1 space-y-0.5">
-            {e.split.map((p, i) => (
-              <div key={i} className="flex items-center gap-1.5 text-xs text-muted">
-                <TaskMark task={p.task} />
-                <span className="truncate">{p.description}</span>
-                <span className="sr-only">, {TASKS[p.task].name}</span>
-                <span className="ml-auto shrink-0 tabular-nums">{fmtDur(p.minutes)}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="flex items-center gap-1.5">
-            <TaskMark task={e.task} />
-            <span className="truncate text-[13px] font-medium text-ink">{e.description}</span>
-            <span className="sr-only">, {t.name}</span>
-            {e.device === 'phone' && <Smartphone size={12} className="shrink-0 text-muted" aria-label="Tracked on phone" />}
-          </div>
-          {h > 36 && (
-            <div className="truncate text-xs text-muted tabular-nums">
-              {fmtClock(e.start)}–{running ? 'now' : fmtClock(e.end)} · {fmtDur(entryMinutes(e, now))}
+      <div className="flex items-baseline gap-1.5">
+        {!e.split && <TaskMark task={e.task} className="translate-y-px" />}
+        <span className="truncate text-[13px] font-medium text-ink">{e.split ? 'Two tasks in parallel' : e.description}</span>
+        {!e.split && <span className="sr-only">, {t.name}</span>}
+        {e.device === 'phone' && <Smartphone size={12} className="shrink-0 translate-y-px text-muted" aria-label="Tracked on phone" />}
+        <span className="ml-auto shrink-0 pl-1 text-xs font-medium text-ink tabular-nums">{fmtDur(entryMinutes(e, now))}</span>
+      </div>
+      {e.split && (
+        <div className="mt-1 space-y-0.5">
+          {e.split.map((p, i) => (
+            <div key={i} className="flex items-center gap-1.5 text-xs text-muted">
+              <TaskMark task={p.task} />
+              <span className="truncate">{p.description}</span>
+              <span className="sr-only">, {TASKS[p.task].name}</span>
+              <span className="ml-auto shrink-0 tabular-nums">{fmtDur(p.minutes)}</span>
             </div>
-          )}
-        </>
+          ))}
+        </div>
       )}
       {clipped && (
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-dashed border-warn bg-warn-tint px-2 py-1 text-xs font-medium text-warn-ink">

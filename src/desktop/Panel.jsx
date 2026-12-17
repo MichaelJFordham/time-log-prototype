@@ -73,20 +73,20 @@ function Summary({ issues, setPanel }) {
       <h3 className="mt-8 text-sm font-semibold">{CLIENT}</h3>
       <dl className="mt-3 text-sm">
         {Object.entries(t.byTask).map(([task, v]) => (
-          <div key={task} className="flex items-center gap-2 py-2 [&+&]:border-t [&+&]:border-line">
-            <dt className="flex flex-1 items-center gap-2">
-              <TaskMark task={task} />
-              {TASKS[task].name}
+          <div key={task} className="flex items-baseline gap-3 py-2 [&+&]:border-t [&+&]:border-line">
+            <dt className="flex min-w-0 flex-1 items-baseline gap-2">
+              <TaskMark task={task} className="translate-y-px" />
+              <span>{TASKS[task].name}</span>
             </dt>
-            <dd className="w-16 text-right text-muted tabular-nums">{fmtDur(v.minutes)}</dd>
-            <dd className="w-24 text-right tabular-nums">{fmtMoney(v.amount)}</dd>
+            <dd className="shrink-0 whitespace-nowrap text-right text-muted tabular-nums">{fmtDur(v.minutes)}</dd>
+            <dd className="w-20 shrink-0 text-right tabular-nums">{fmtMoney(v.amount)}</dd>
           </div>
         ))}
       </dl>
       <div className="mt-2 flex items-center gap-2 border-t border-line-strong pt-3 text-sm font-semibold">
         <span className="flex-1">Total</span>
-        <span className="w-16 text-right tabular-nums">{fmtDur(t.minutes)}</span>
-        <span className="w-24 text-right tabular-nums">{fmtMoney(t.amount)}</span>
+        <span className="shrink-0 whitespace-nowrap text-right tabular-nums">{fmtDur(t.minutes)}</span>
+        <span className="w-20 shrink-0 text-right tabular-nums">{fmtMoney(t.amount)}</span>
       </div>
 
       {clean && (
