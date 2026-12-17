@@ -113,6 +113,9 @@ export function totals(entries, now) {
 
 export const plannedMinutes = PLANNED.reduce((s, p) => s + p.end - p.start, 0)
 
+/** The planned block a moment falls in, if any. */
+export const plannedBlockAt = (min) => PLANNED.find((p) => min >= p.start && min < p.end) ?? null
+
 /** Where a forgotten timer most likely should have stopped: the end of the plan block it started in. */
 export function suggestedEnd(entry) {
   const p = PLANNED.find((p) => entry.start >= p.start && entry.start < p.end)
@@ -174,7 +177,8 @@ export function detectIssues(entries, now, acknowledged, reminderHours) {
 
 export function defaultChoice(issue) {
   if (issue.type === 'overlap') {
-    return { mode: 'both', tasks: {}, clockTask: null }
+    // Default to the clock time: never bill the client for more time than passed unless the person chooses to.
+    return { mode: 'clock', tasks: {}, clockTask: null }
   }
   if (issue.type === 'gap') {
     return { mode: 'plan', from: fmtClock(issue.from), to: fmtClock(issue.to), task: 'booking' }
@@ -211,6 +215,12 @@ export function applyChoices(base, steps, choices, now) {
       const a = list.find((e) => e.id === step.ids[0])
       const b = list.find((e) => e.id === step.ids[1])
       if (!a || !b) continue
+      if (c.mode === 'trim') {
+        // The earlier entry ends where the later one starts; both keep their own task.
+        const [first, second] = a.start <= b.start ? [a, b] : [b, a]
+        list = list.map((e) => (e === first ? { ...e, end: second.start, preview: true } : e))
+        continue
+      }
       list = list.filter((e) => e !== a && e !== b)
       const start = Math.min(a.start, b.start)
       const end = Math.max(entryEnd(a, now), entryEnd(b, now))
@@ -245,6 +255,10 @@ export function applyChoices(base, steps, choices, now) {
     if (step.type === 'long') {
       const i = list.findIndex((e) => e.id === step.id)
       if (i === -1 || list[i].end != null) continue
+      if (c.mode === 'discard') {
+        list = list.filter((e) => e.id !== step.id)
+        continue
+      }
       const end = resolveLongEnd(list[i], c)
       if (end != null) list[i] = { ...list[i], end, preview: true }
     }

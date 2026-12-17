@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { RadioGroup, Select, Switch } from 'radix-ui'
-import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleDashed, Layers, ShieldCheck, Smartphone, Timer } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, CircleDashed, Layers, Monitor, ShieldCheck, Smartphone, Timer } from 'lucide-react'
 import {
   CLIENT,
   TASKS,
@@ -70,24 +70,7 @@ function Summary({ issues, setPanel }) {
         </div>
       )}
 
-      <h3 className="mt-8 text-sm font-semibold">{CLIENT}</h3>
-      <dl className="mt-3 text-sm">
-        {Object.entries(t.byTask).map(([task, v]) => (
-          <div key={task} className="flex items-baseline gap-3 py-2 [&+&]:border-t [&+&]:border-line">
-            <dt className="flex min-w-0 flex-1 items-baseline gap-2">
-              <TaskMark task={task} className="translate-y-px" />
-              <span>{TASKS[task].name}</span>
-            </dt>
-            <dd className="shrink-0 whitespace-nowrap text-right text-muted tabular-nums">{fmtDur(v.minutes)}</dd>
-            <dd className="w-20 shrink-0 text-right tabular-nums">{fmtMoney(v.amount)}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-2 flex items-center gap-2 border-t border-line-strong pt-3 text-sm font-semibold">
-        <span className="flex-1">Total</span>
-        <span className="shrink-0 whitespace-nowrap text-right tabular-nums">{fmtDur(t.minutes)}</span>
-        <span className="w-20 shrink-0 text-right tabular-nums">{fmtMoney(t.amount)}</span>
-      </div>
+      <InvoiceBreakdown className="mt-8" />
 
       {clean && (
         <>
@@ -118,35 +101,36 @@ function useCountUp(target, duration = 700) {
   return value
 }
 
-function Celebration({ fix }) {
-  const shown = useCountUp(fix.total)
+export function Celebration({ fix }) {
+  const { state, now } = useStore()
   const hasRecovered = fix.total > 0
+  // Lead with what Tick recovered; if nothing needed recovering, lead with the clean amount ready to bill.
+  const headline = hasRecovered ? fix.total : totals(state.entries, now).amount
+  const shown = useCountUp(headline)
 
   return (
     <section aria-label="Yesterday reconciled" className="rounded-xl bg-accent p-5 text-white">
+      <p className="text-sm text-white/85">{hasRecovered ? 'Tick helped you recover' : `Ready to bill ${CLIENT}`}</p>
+      <p className="mt-1 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums" aria-label={fmtMoney(headline)}>
+        {fmtMoney(shown)}
+      </p>
 
       {hasRecovered && (
-        <>
-          <p className="text-sm text-white/85">Tick helped you recover</p>
-          <p className="mt-1 text-[40px] font-semibold leading-[1.1] tracking-[-0.02em] tabular-nums" aria-label={fmtMoney(fix.total)}>
-            {fmtMoney(shown)}
-          </p>
-          <ul className="mt-4 border-t border-white/20 pt-3 text-sm">
-            {fix.recovered.map((r) => (
-              <li key={r.key} className="flex items-baseline gap-3 py-1">
-                <span className="flex-1">
-                  {r.label}
-                  <span className="text-white/75"> · {fmtDur(r.minutes)}</span>
-                </span>
-                <span className="font-medium tabular-nums">{fmtMoney(r.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul className="mt-4 border-t border-white/20 pt-3 text-sm">
+          {fix.recovered.map((r) => (
+            <li key={r.key} className="flex items-baseline gap-3 py-1">
+              <span className="flex-1">
+                {r.label}
+                <span className="text-white/75"> · {fmtDur(r.minutes)}</span>
+              </span>
+              <span className="font-medium tabular-nums">{fmtMoney(r.amount)}</span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {fix.overcharge > 0 && (
-        <div className={cx('flex gap-3 text-sm', hasRecovered && 'mt-3 border-t border-white/20 pt-4', false)}>
+        <div className={cx('flex gap-3 text-sm', hasRecovered ? 'mt-3 border-t border-white/20 pt-4' : 'mt-4 border-t border-white/20 pt-4')}>
           <ShieldCheck size={18} className="mt-0.5 shrink-0" aria-hidden />
           <p className="leading-relaxed">
             <span className="font-semibold tabular-nums">{fmtMoney(fix.overcharge)}</span> overcharge avoided from timer left running.
@@ -157,56 +141,96 @@ function Celebration({ fix }) {
   )
 }
 
+/** Yesterday's billable time and amount per task: what goes on the invoice. */
+export function InvoiceBreakdown({ className }) {
+  const { state, now } = useStore()
+  const t = totals(state.entries, now)
+  return (
+    <div className={className}>
+        <h3 className="text-sm font-semibold">{CLIENT}</h3>
+        <dl className="mt-3 text-sm">
+          {Object.entries(t.byTask).map(([task, v]) => (
+            <div key={task} className="flex items-baseline gap-3 py-2 [&+&]:border-t [&+&]:border-line">
+              <dt className="flex min-w-0 flex-1 items-baseline gap-2">
+                <TaskMark task={task} className="translate-y-px" />
+                <span>{TASKS[task].name}</span>
+              </dt>
+              <dd className="shrink-0 whitespace-nowrap text-right text-muted tabular-nums">{fmtDur(v.minutes)}</dd>
+              <dd className="w-20 shrink-0 text-right tabular-nums">{fmtMoney(v.amount)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-2 flex items-center gap-2 border-t border-line-strong pt-3 text-sm font-semibold">
+          <span className="flex-1">Total</span>
+          <span className="shrink-0 whitespace-nowrap text-right tabular-nums">{fmtDur(t.minutes)}</span>
+          <span className="w-20 shrink-0 text-right tabular-nums">{fmtMoney(t.amount)}</span>
+        </div>
+    </div>
+  )
+}
+
+function Toggle({ id, checked, onChange }) {
+  return (
+    <Switch.Root
+      id={id}
+      checked={checked}
+      onCheckedChange={onChange}
+      className="relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent"
+    >
+      <Switch.Thumb className="block size-5 translate-x-0.5 rounded-full bg-white transition-transform data-[state=checked]:translate-x-[18px]" />
+    </Switch.Root>
+  )
+}
+
 function ReminderSetting() {
   const { state, dispatch } = useStore()
   return (
     <div className="mt-8 border-t border-line pt-5">
-      <div className="flex items-start justify-between gap-4">
-        <label htmlFor="reminder" className="text-sm font-medium">
-          Remind me about long timers
+      <h3 className="text-sm font-medium">Remind me about running timers</h3>
+
+      <div className="mt-3 flex items-center justify-between gap-4">
+        <label htmlFor="reminder-plan" className="text-[13px] text-ink">
+          When a planned block ends
         </label>
-        <Switch.Root
-          id="reminder"
-          checked={state.reminderOn}
-          onCheckedChange={(on) => dispatch({ type: 'SET_REMINDER', on })}
-          className="relative mt-0.5 h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors data-[state=checked]:bg-accent"
-        >
-          <Switch.Thumb className="block size-5 translate-x-0.5 rounded-full bg-white transition-transform data-[state=checked]:translate-x-[18px]" />
-        </Switch.Root>
+        <Toggle id="reminder-plan" checked={state.planReminderOn} onChange={(plan) => dispatch({ type: 'SET_REMINDER', plan })} />
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-4">
+        <label htmlFor="reminder" className="text-[13px] text-ink">
+          When a timer runs too long
+        </label>
+        <Toggle id="reminder" checked={state.reminderOn} onChange={(on) => dispatch({ type: 'SET_REMINDER', on })} />
       </div>
       {state.reminderOn && (
-      <div className="mt-2 flex items-center gap-3 motion-safe:animate-enter">
-      <span id="reminder-after" className="flex-1 text-balance text-[13px] leading-normal text-muted">
-        Send notification when timer runs past
-      </span>
-      <Select.Root
-        value={String(state.reminderHours)}
-        onValueChange={(v) => dispatch({ type: 'SET_REMINDER', hours: Number(v) })}
-      >
-        <Select.Trigger
-          aria-labelledby="reminder-after"
-          className="inline-flex h-9 w-32 shrink-0 items-center justify-between gap-2 rounded-md border border-line-strong px-2.5 text-[13px] disabled:opacity-50"
-        >
-          <Select.Value />
-          <ChevronDown size={14} className="text-muted" />
-        </Select.Trigger>
-        <Select.Portal>
-          <Select.Content
-            position="popper"
-            sideOffset={4}
-            className="z-50 min-w-[var(--radix-select-trigger-width)] rounded-lg border border-line bg-surface p-1 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_rgb(0_0_0/0.06)]"
-          >
-            <Select.Viewport>
-              {[4, 6, 7, 8, 10].map((h) => (
-                <Select.Item key={h} value={String(h)} className="flex h-8 cursor-default items-center rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-subtle">
-                  <Select.ItemText>{h} hours</Select.ItemText>
-                </Select.Item>
-              ))}
-            </Select.Viewport>
-          </Select.Content>
-        </Select.Portal>
-      </Select.Root>
-      </div>
+        <div className="mt-2 flex items-center gap-3 motion-safe:animate-enter">
+          <span id="reminder-after" className="flex-1 text-balance text-[13px] leading-normal text-muted">
+            Send notification when timer runs past
+          </span>
+          <Select.Root value={String(state.reminderHours)} onValueChange={(v) => dispatch({ type: 'SET_REMINDER', hours: Number(v) })}>
+            <Select.Trigger
+              aria-labelledby="reminder-after"
+              className="inline-flex h-9 w-32 shrink-0 items-center justify-between gap-2 rounded-md border border-line-strong px-2.5 text-[13px]"
+            >
+              <Select.Value />
+              <ChevronDown size={14} className="text-muted" />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Content
+                position="popper"
+                sideOffset={4}
+                className="z-50 min-w-[var(--radix-select-trigger-width)] rounded-lg border border-line bg-surface p-1 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_rgb(0_0_0/0.06)]"
+              >
+                <Select.Viewport>
+                  {[4, 6, 7, 8, 10].map((h) => (
+                    <Select.Item key={h} value={String(h)} className="flex h-8 cursor-default items-center rounded-md px-2 text-[13px] outline-none data-[highlighted]:bg-subtle">
+                      <Select.ItemText>{h} hours</Select.ItemText>
+                    </Select.Item>
+                  ))}
+                </Select.Viewport>
+              </Select.Content>
+            </Select.Portal>
+          </Select.Root>
+        </div>
       )}
     </div>
   )
@@ -279,7 +303,7 @@ function Explain({ issues, setPanel, onStart }) {
 
 /* ---------------- steps ---------------- */
 
-function Step({ steps, idx, setIdx, setPanel, choices, setChoices, resolvedElsewhere }) {
+function Step({ device, steps, idx, setIdx, setPanel, choices, setChoices, resolvedElsewhere }) {
   const { state, now } = useStore()
   const step = steps[idx]
   if (!step) return null
@@ -302,14 +326,14 @@ function Step({ steps, idx, setIdx, setPanel, choices, setChoices, resolvedElsew
 
       {resolvedElsewhere.length > 0 && (
         <p className="mt-4 flex items-center gap-2 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent">
-          <Smartphone size={14} aria-hidden />
-          You stopped the timer on your phone, so that step is done.
+          {device === 'web' ? <Smartphone size={14} aria-hidden /> : <Monitor size={14} aria-hidden />}
+          {resolvedElsewhere.length === 1 ? 'One step was' : 'Some steps were'} already fixed on your {device === 'web' ? 'phone' : 'computer'}.
         </p>
       )}
 
-      {step.type === 'overlap' && <OverlapStep step={step} choice={choice} setChoice={setChoice} entries={state.entries} now={now} />}
-      {step.type === 'gap' && <GapStep step={step} choice={choice} setChoice={setChoice} />}
-      {step.type === 'long' && <LongStep step={step} choice={choice} setChoice={setChoice} entries={state.entries} now={now} />}
+      {step.type === 'overlap' && <OverlapStep id={device} step={step} choice={choice} setChoice={setChoice} entries={state.entries} now={now} />}
+      {step.type === 'gap' && <GapStep id={device} step={step} choice={choice} setChoice={setChoice} />}
+      {step.type === 'long' && <LongStep id={device} step={step} choice={choice} setChoice={setChoice} entries={state.entries} now={now} />}
 
       <div className="mt-auto flex justify-between pt-6">
         <Button variant="ghost" onClick={() => (idx === 0 ? setPanel('explain') : setIdx(idx - 1))}>
@@ -335,31 +359,62 @@ function isValid(step, c, entries) {
 
 const money = (pairs) => fmtMoney(pairs.reduce((s, [task, m]) => s + (m / 60) * TASKS[task].rate, 0))
 
-function OverlapStep({ step, choice, setChoice, entries, now }) {
-  const [a, b] = step.ids.map((id) => entries.find((e) => e.id === id))
+/** How a fix changes billable time, compared with what's recorded now. */
+function billableChange(minutes) {
+  const d = Math.round(minutes)
+  if (d === 0) return 'No change to billable time'
+  return `${d < 0 ? '−' : '+'}${fmtDur(Math.abs(d))} billable`
+}
+
+function OverlapStep({ id, step, choice, setChoice, entries, now }) {
+  const [a, b] = step.ids.map((x) => entries.find((e) => e.id === x))
+  const [first, second] = a.start <= b.start ? [a, b] : [b, a]
   const taskA = choice.tasks[a.id] ?? a.task
   const taskB = choice.tasks[b.id] ?? b.task
   const clockTask = choice.clockTask ?? a.task
   const ma = entryEnd(a, now) - a.start
   const mb = entryEnd(b, now) - b.start
-  const span = Math.max(entryEnd(a, now), entryEnd(b, now)) - Math.min(a.start, b.start)
-  const setTask = (id, task) => setChoice({ tasks: { ...choice.tasks, [id]: task } })
+  const recorded = ma + mb
+  const start = Math.min(a.start, b.start)
+  const end = Math.max(entryEnd(a, now), entryEnd(b, now))
+  const span = end - start
+  const firstTrimmed = second.start - first.start
+  const secondMinutes = entryEnd(second, now) - second.start
+  const trimmed = firstTrimmed + secondMinutes
+  const setTask = (eid, task) => setChoice({ tasks: { ...choice.tasks, [eid]: task } })
 
   return (
     <>
       <h2 className="mt-5 text-lg font-semibold">Two entries overlap by {fmtDur(step.to - step.from)}</h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        We’ll combine them into one block from {fmtClock(Math.min(a.start, b.start))} to{' '}
-        {fmtClock(Math.max(entryEnd(a, now), entryEnd(b, now)))}. How should it be billed?
+        Both were running from {fmtClock(step.from)} to {fmtClock(step.to)}. How should that time be billed?
       </p>
       <RadioGroup.Root value={choice.mode} onValueChange={(mode) => setChoice({ mode })} className="mt-5 space-y-2" aria-label="How to bill the overlap">
         <OptionCard
-          id="ov-both"
+          id={`${id}-ov-clock`}
+          value="clock"
+          selected={choice.mode === 'clock'}
+          title="Count the time once"
+          detail={`One block from ${fmtClock(start)} to ${fmtClock(end)}, billed to one task.`}
+          meta={`${fmtDur(span)} · ${money([[clockTask, span]])} · ${billableChange(span - recorded)}`}
+        >
+          <TaskSelect value={clockTask} onChange={(t) => setChoice({ clockTask: t })} label="Task for combined block" />
+        </OptionCard>
+        <OptionCard
+          id={`${id}-ov-trim`}
+          value="trim"
+          selected={choice.mode === 'trim'}
+          title={`Trim at ${fmtClock(second.start)}`}
+          detail={`${first.description} ends when ${second.description} started. Each keeps its own task.`}
+          meta={`${fmtDur(trimmed)} · ${money([[first.task, firstTrimmed], [second.task, secondMinutes]])} · ${billableChange(trimmed - recorded)}`}
+        />
+        <OptionCard
+          id={`${id}-ov-both`}
           value="both"
           selected={choice.mode === 'both'}
           title="Bill each task for its own time"
           detail="You were working on two things at once."
-          meta={`${fmtDur(ma + mb)} · ${money([[taskA, ma], [taskB, mb]])}`}
+          meta={`${fmtDur(recorded)} · ${money([[taskA, ma], [taskB, mb]])} · ${billableChange(0)}`}
         >
           <div className="space-y-2">
             {[
@@ -376,22 +431,12 @@ function OverlapStep({ step, choice, setChoice, entries, now }) {
             ))}
           </div>
         </OptionCard>
-        <OptionCard
-          id="ov-clock"
-          value="clock"
-          selected={choice.mode === 'clock'}
-          title="Count the clock time once"
-          detail="One task, billed for the time that passed."
-          meta={`${fmtDur(span)} · ${money([[clockTask, span]])}`}
-        >
-          <TaskSelect value={clockTask} onChange={(t) => setChoice({ clockTask: t })} label="Task for combined block" />
-        </OptionCard>
       </RadioGroup.Root>
     </>
   )
 }
 
-function GapStep({ step, choice, setChoice }) {
+function GapStep({ id, step, choice, setChoice }) {
   const fill = planFill(step)
   const range = resolveGapRange(choice)
   const customInvalid = choice.mode === 'custom' && !range
@@ -404,7 +449,7 @@ function GapStep({ step, choice, setChoice }) {
       <p className="mt-2 text-sm leading-relaxed text-muted">Were you working then?</p>
       <RadioGroup.Root value={choice.mode} onValueChange={(mode) => setChoice({ mode })} className="mt-5 space-y-2" aria-label="What happened in the gap">
         <OptionCard
-          id="gap-plan"
+          id={`${id}-gap-plan`}
           value="plan"
           selected={choice.mode === 'plan'}
           title="Yes, as planned"
@@ -412,7 +457,7 @@ function GapStep({ step, choice, setChoice }) {
           meta={`${fmtDur(step.to - step.from)} · ${money(fill.map((s) => [s.task, s.end - s.start]))}`}
         />
         <OptionCard
-          id="gap-custom"
+          id={`${id}-gap-custom`}
           value="custom"
           selected={choice.mode === 'custom'}
           title="Yes, but different hours"
@@ -427,13 +472,13 @@ function GapStep({ step, choice, setChoice }) {
             <TaskSelect value={choice.task} onChange={(task) => setChoice({ task })} label="Task" />
           </div>
         </OptionCard>
-        <OptionCard id="gap-none" value="none" selected={choice.mode === 'none'} title="No, I wasn’t working" />
+        <OptionCard id={`${id}-gap-none`} value="none" selected={choice.mode === 'none'} title="No, I wasn’t working" />
       </RadioGroup.Root>
     </>
   )
 }
 
-function LongStep({ step, choice, setChoice, entries, now }) {
+function LongStep({ id, step, choice, setChoice, entries, now }) {
   const e = entries.find((x) => x.id === step.id)
   const planEnd = suggestedEnd(e)
   const customEnd = resolveLongEnd(e, { mode: 'custom', custom: choice.custom })
@@ -447,7 +492,7 @@ function LongStep({ step, choice, setChoice, entries, now }) {
       </p>
       <RadioGroup.Root value={choice.mode} onValueChange={(mode) => setChoice({ mode })} className="mt-5 space-y-2" aria-label="When the timer should end">
         <OptionCard
-          id="long-plan"
+          id={`${id}-long-plan`}
           value="plan"
           selected={choice.mode === 'plan'}
           title={`At ${fmtClock(planEnd)}`}
@@ -455,7 +500,7 @@ function LongStep({ step, choice, setChoice, entries, now }) {
           meta={`${fmtDur(planEnd - e.start)} · ${money([[e.task, planEnd - e.start]])}`}
         />
         <OptionCard
-          id="long-custom"
+          id={`${id}-long-custom`}
           value="custom"
           selected={choice.mode === 'custom'}
           title="At another time"
@@ -466,6 +511,12 @@ function LongStep({ step, choice, setChoice, entries, now }) {
           </div>
           {customInvalid && <p className="mt-2 text-[13px] text-warn-ink">Pick a time after {fmtClock(e.start)}.</p>}
         </OptionCard>
+        <OptionCard
+          id={`${id}-long-discard`}
+          value="discard"
+          selected={choice.mode === 'discard'}
+          title="Discard it"
+        />
       </RadioGroup.Root>
     </>
   )
@@ -473,14 +524,14 @@ function LongStep({ step, choice, setChoice, entries, now }) {
 
 /* ---------------- review ---------------- */
 
-function Review({ draft, steps, setIdx, setPanel, onSave }) {
+function Review({ device, draft, steps, setIdx, setPanel, onSave }) {
   const { state, now } = useStore()
   const after = totals(draft, now)
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto p-5">
       <h2 className="text-lg font-semibold">Here’s yesterday, fixed</h2>
-      <p className="mt-2 text-sm leading-relaxed text-muted">Changes are outlined in the calendar. Nothing is saved yet.</p>
+      <p className="mt-2 text-sm leading-relaxed text-muted">{device === 'web' ? 'Changes are outlined in the calendar. Nothing is saved yet.' : 'Nothing is saved yet.'}</p>
 
       <ul className="mt-5">
         {draft.map((e) => (

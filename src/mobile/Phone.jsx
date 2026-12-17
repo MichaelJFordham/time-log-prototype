@@ -1,28 +1,51 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, RadioGroup } from 'radix-ui'
-import { AlertTriangle, BarChart3, BatteryFull, CalendarDays, CheckCircle2, CloudCheck, Signal, Timer, Wifi } from 'lucide-react'
-import { TASKS, entryMinutes, fmtClock, fmtDur, fmtTimer, parseTime, suggestedEnd, totals } from '../data.js'
+import { AlertTriangle, BarChart3, BatteryFull, CalendarDays, CheckCircle2, CloudCheck, Signal, Timer, Wifi, X } from 'lucide-react'
+import { TASKS, entryMinutes, fmtClock, fmtDur, fmtTimer, parseTime, plannedBlockAt, suggestedEnd, totals } from '../data.js'
 import { useStore } from '../store.jsx'
+import { useReconcile } from '../reconcile.js'
+import { Celebration, InvoiceBreakdown, Panel } from '../desktop/Panel.jsx'
 import { Button, TaskMark, cx } from '../ui/primitives.jsx'
+
+/** Whether a running timer has outlived its planned block, and/or the hours threshold. */
+export function timerAlerts(state, running, now) {
+  if (!running) return { block: null, pastPlan: false, pastHours: false }
+  const block = plannedBlockAt(running.start)
+  return {
+    block,
+    pastPlan: state.planReminderOn && !!block && now >= block.end,
+    pastHours: now - running.start >= state.reminderHours * 60,
+  }
+}
 
 export function Phone() {
   const { state, dispatch, now, issues } = useStore()
   const screenRef = useRef(null)
   const [screenEl, setScreenEl] = useState(null)
   const [stopOpen, setStopOpen] = useState(false)
+  const [celebrating, setCelebrating] = useState(false)
+  const flow = useReconcile('phone')
 
   useEffect(() => setScreenEl(screenRef.current), [])
+  useEffect(() => setCelebrating(false), [state.resetCount])
 
   const running = state.entries.find((e) => e.end == null)
   const runningMinutes = running ? now - running.start : 0
-  const isLong = running && runningMinutes >= state.reminderHours * 60
+  const { block, pastPlan, pastHours } = timerAlerts(state, running, now)
+  const needsAttention = pastPlan || pastHours
   const yesterday = [...state.entries].sort((a, b) => b.start - a.start)
   const flagged = new Set(issues.flatMap((i) => i.ids))
   const t = totals(state.entries, now)
+  const reviewing = flow.panel !== 'summary' || celebrating
 
   const onStop = () => {
-    if (isLong) setStopOpen(true)
+    if (needsAttention) setStopOpen(true)
     else dispatch({ type: 'STOP_TIMER', id: running.id, end: now, source: 'phone', now })
+  }
+
+  const saveOnPhone = () => {
+    flow.onSave()
+    setCelebrating(true)
   }
 
   return (
@@ -41,7 +64,7 @@ export function Phone() {
         {/* running timer */}
         <div className="shrink-0 px-4 pb-3">
           {running ? (
-            <div className={cx('rounded-2xl bg-surface p-4', isLong && 'ring-1 ring-warn')}>
+            <div className={cx('rounded-2xl bg-surface p-4', needsAttention && 'ring-1 ring-warn')}>
               <div className="flex items-baseline gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[15px] font-medium">{running.description}</div>
@@ -53,13 +76,15 @@ export function Phone() {
                 <div className="shrink-0 text-[15px] font-medium tabular-nums">{fmtTimer(runningMinutes)}</div>
               </div>
               <div className="mt-3 border-t border-line pt-3">
-                {isLong && (
+                {needsAttention && (
                   <p className="mb-2 text-[13px] leading-normal text-warn-ink">
-                    Running since yesterday at {fmtClock(running.start)}. Did you forget to stop it?
+                    {pastPlan
+                      ? `Your ${TASKS[block.task].name} block ended at ${fmtClock(block.end)} yesterday. Did you forget to stop it?`
+                      : `Running since yesterday at ${fmtClock(running.start)}. Did you forget to stop it?`}
                   </p>
                 )}
                 <Button size="sm" variant="secondary" className="h-10 w-full" onClick={onStop}>
-                  {isLong ? 'Stop and fix the time' : 'Stop timer'}
+                  {needsAttention ? 'Stop and fix the time' : 'Stop timer'}
                 </Button>
               </div>
             </div>
@@ -79,21 +104,26 @@ export function Phone() {
             <h2 className="text-sm font-semibold">Yesterday</h2>
             <span className="text-[13px] text-muted tabular-nums">{fmtDur(t.minutes)}</span>
           </div>
-          <div className="mt-1 px-1 text-[13px]">
+          <div className="mt-2 text-[13px]">
             {issues.length ? (
-              <span className="flex items-center gap-1.5 text-warn-ink">
+              <button
+                type="button"
+                onClick={() => flow.setPanel('explain')}
+                className="flex min-h-11 w-full items-center gap-2 rounded-2xl bg-warn-tint px-4 text-left text-warn-ink hover:bg-[#fae8c8]"
+              >
                 <AlertTriangle size={13} aria-hidden />
-                {issues.length === 1 ? '1 thing' : `${issues.length} things`} to check
-              </span>
+                <span className="flex-1">{issues.length === 1 ? '1 thing' : `${issues.length} things`} to check</span>
+                <span className="font-medium">Review</span>
+              </button>
             ) : (
-              <span className="flex items-center gap-1.5 text-accent">
+              <span className="flex min-h-11 items-center gap-1.5 px-1 text-accent">
                 <CheckCircle2 size={13} aria-hidden />
                 Ready to invoice
               </span>
             )}
           </div>
 
-          <ul className="mt-3 rounded-2xl bg-surface px-4">
+          <ul className="mt-2 rounded-2xl bg-surface px-4">
             {yesterday.map((e) => (
               <li key={e.id} className="flex items-center gap-3 py-3 [&+&]:border-t [&+&]:border-line">
                 <div className="min-w-0 flex-1">
@@ -131,11 +161,54 @@ export function Phone() {
           ))}
         </nav>
 
+        {reviewing && (
+          <ReviewScreen
+            flow={flow}
+            celebrating={celebrating}
+            onSave={saveOnPhone}
+            onClose={() => {
+              flow.setPanel('summary')
+              setCelebrating(false)
+            }}
+          />
+        )}
+
         <PhoneToast />
         <Notification running={running} onStop={() => setStopOpen(true)} />
         {running && <StopSheet container={screenEl} open={stopOpen} onOpenChange={setStopOpen} entry={running} />}
       </div>
     </div>
+  )
+}
+
+/** Full-screen fix for yesterday on the phone, using the same steps and rules as the web. */
+function ReviewScreen({ flow, celebrating, onSave, onClose }) {
+  const { state, issues } = useStore()
+  return (
+    <section aria-label="Fix yesterday" className="absolute inset-x-0 bottom-0 top-11 z-20 flex flex-col bg-surface motion-safe:animate-rise">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-line pl-5 pr-2">
+        <span className="text-sm font-semibold">Yesterday</span>
+        <button type="button" onClick={onClose} aria-label="Close" className="grid size-11 place-items-center rounded-full text-muted hover:bg-subtle">
+          <X size={18} />
+        </button>
+      </div>
+      {celebrating ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-5 motion-safe:animate-enter">
+          {state.lastFix && <Celebration fix={state.lastFix} />}
+          <InvoiceBreakdown className="mt-6" />
+          <div className="mt-auto space-y-2 pt-6">
+            <Button size="lg" className="w-full">
+              Create invoice
+            </Button>
+            <Button size="lg" variant="ghost" className="w-full" onClick={onClose}>
+              Done
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Panel {...flow} issues={issues} onSave={onSave} />
+      )}
+    </section>
   )
 }
 
@@ -152,7 +225,7 @@ function PhoneToast() {
     <div
       key={t.id}
       role="status"
-      className="absolute inset-x-4 bottom-20 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-[13px] text-white motion-safe:animate-enter"
+      className="absolute inset-x-4 bottom-20 z-30 flex items-center gap-2 rounded-xl bg-ink px-4 py-3 text-[13px] text-white motion-safe:animate-enter"
     >
       <CloudCheck size={16} aria-hidden />
       {t.text}
@@ -160,28 +233,31 @@ function PhoneToast() {
   )
 }
 
-/** Preview of the push notification that fires when a timer passes the reminder threshold. */
+/**
+ * Preview of the push notification. With the plan reminder on, it fires when the planned block ends;
+ * otherwise after the set number of hours.
+ */
 function Notification({ running, onStop }) {
   const { state, dispatch, now } = useStore()
   if (!state.notificationOpen || !running) return null
-  const firedAt = running.start + state.reminderHours * 60
+  const block = plannedBlockAt(running.start)
+  const fromPlan = state.planReminderOn && !!block
+  const firedAt = fromPlan ? block.end : running.start + state.reminderHours * 60
   const planEnd = suggestedEnd(running)
   return (
-    <div className="absolute inset-x-3 top-12 z-10 rounded-2xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgb(0_0_0/0.08),0_8px_24px_rgb(0_0_0/0.12)] motion-safe:animate-drop">
+    <div className="absolute inset-x-3 top-12 z-40 rounded-2xl border border-line bg-surface p-4 shadow-[0_1px_2px_rgb(0_0_0/0.08),0_8px_24px_rgb(0_0_0/0.12)] motion-safe:animate-drop">
       <div className="flex items-center justify-between text-xs text-muted">
         <span className="font-semibold text-ink">Tick</span>
         <span>Yesterday {fmtClock(firedAt)}</span>
       </div>
-      <p className="mt-1.5 text-sm font-medium">Your timer is still running</p>
+      <p className="mt-1.5 text-sm font-medium">{fromPlan ? `Your ${TASKS[block.task].name} block has ended` : 'Your timer is still running'}</p>
       <p className="mt-0.5 text-[13px] leading-normal text-muted">
-        {running.description} has been going for {state.reminderHours} hours. Still on it?
+        {fromPlan
+          ? `${running.description} is still running. Still working?`
+          : `${running.description} has been going for ${state.reminderHours} hours. Still on it?`}
       </p>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button
-          size="sm"
-          className="h-10"
-          onClick={() => dispatch({ type: 'STOP_TIMER', id: running.id, end: planEnd, source: 'phone', now })}
-        >
+        <Button size="sm" className="h-10" onClick={() => dispatch({ type: 'STOP_TIMER', id: running.id, end: planEnd, source: 'phone', now })}>
           Stop at {fmtClock(planEnd)}
         </Button>
         <Button
@@ -215,11 +291,13 @@ function StopSheet({ container, open, onOpenChange, entry }) {
   const customEnd = parseTime(custom)
   const customValid = customEnd != null && customEnd > entry.start
   const end = mode === 'plan' ? planEnd : mode === 'now' ? now : customValid ? customEnd : null
+  const discarding = mode === 'discard'
 
   const options = [
     ['plan', `${fmtClock(planEnd)}`, 'End of your planned block', planEnd - entry.start],
     ['custom', 'Another time', null, customValid ? customEnd - entry.start : null],
-    ['now', 'Now', 'Keep the full time', now - entry.start],
+    ['now', 'Now', null, now - entry.start],
+    ['discard', 'Discard it', null, null],
   ]
 
   return (
@@ -269,13 +347,14 @@ function StopSheet({ container, open, onOpenChange, entry }) {
           <Button
             size="lg"
             className="mt-4 w-full"
-            disabled={end == null}
+            disabled={!discarding && end == null}
             onClick={() => {
-              dispatch({ type: 'STOP_TIMER', id: entry.id, end, source: 'phone', now })
+              if (discarding) dispatch({ type: 'DISCARD_TIMER', id: entry.id, source: 'phone', now })
+              else dispatch({ type: 'STOP_TIMER', id: entry.id, end, source: 'phone', now })
               onOpenChange(false)
             }}
           >
-            {end == null ? 'Stop timer' : `Stop timer · ${fmtDur(end - entry.start)}`}
+            {discarding ? 'Discard timer' : end == null ? 'Stop timer' : `Stop timer · ${fmtDur(end - entry.start)}`}
           </Button>
         </Dialog.Content>
       </Dialog.Portal>

@@ -4,6 +4,7 @@ import { StoreProvider, useStore } from './store.jsx'
 import { Desktop } from './desktop/Desktop.jsx'
 import { Phone } from './mobile/Phone.jsx'
 import { Button } from './ui/primitives.jsx'
+import { fmtClock, plannedBlockAt } from './data.js'
 
 export default function App() {
   return (
@@ -30,7 +31,11 @@ export default function App() {
 
 function PrototypeBar() {
   const { state, dispatch } = useStore()
-  const running = state.entries.some((e) => e.end == null)
+  const running = state.entries.find((e) => e.end == null)
+  const block = running && plannedBlockAt(running.start)
+  const fromPlan = state.planReminderOn && !!block
+  const label = fromPlan ? `Replay ${fmtClock(block.end)} reminder` : `Replay ${state.reminderHours}-hour reminder`
+  const canReplay = running && (fromPlan || state.reminderOn)
   return (
     <div className="flex h-14 shrink-0 items-center justify-between px-6">
       <p className="text-sm">
@@ -38,9 +43,9 @@ function PrototypeBar() {
         <span className="text-muted"> · Day two: fixing yesterday</span>
       </p>
       <div className="flex gap-2">
-        <Button size="sm" variant="secondary" disabled={!running} onClick={() => dispatch({ type: 'SHOW_NOTIFICATION' })}>
+        <Button size="sm" variant="secondary" disabled={!canReplay} onClick={() => dispatch({ type: 'SHOW_NOTIFICATION' })}>
           <BellRing size={14} aria-hidden />
-          Replay {state.reminderHours}-hour reminder
+          {label}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => dispatch({ type: 'RESET' })}>
           <RotateCcw size={14} aria-hidden />
