@@ -1,10 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useState } from 'react'
-import { INITIAL_ENTRIES, NOW_BASE, TASKS, detectIssues, fmtClock, resetTasks } from './data.js'
+import { createContext, useContext, useMemo, useReducer } from 'react'
+import { INITIAL_ENTRIES, INITIAL_TASKS } from './domain/fixtures.js'
+import { priceOf } from './domain/entries.js'
+import { detectIssues } from './domain/issues.js'
+import { fmtClock } from './domain/format.js'
+import { useNow } from './clock.js'
 
 const StoreContext = createContext(null)
 
 const initialState = () => ({
   entries: INITIAL_ENTRIES,
+  tasks: INITIAL_TASKS,
   acknowledged: [],
   // Nudge when a planned block ends and a timer is still going, and as a backup after a set number of hours.
   planReminderOn: true,
@@ -24,34 +29,34 @@ const snapshot = (s) => ({ entries: s.entries, acknowledged: s.acknowledged })
 
 function reducer(state, action) {
   switch (action.type) {
+    case 'ADD_TASK':
+      return { ...state, tasks: { ...state.tasks, [action.key]: action.task } }
+
     case 'STOP_TIMER': {
       const entry = state.entries.find((e) => e.id === action.id)
-      const avoided = action.now > action.end ? ((action.now - action.end) / 60) * TASKS[entry.task].rate : 0
-      const entries = state.entries.map((e) => (e.id === action.id ? { ...e, end: action.end } : e))
+      const avoided = action.now > action.end ? priceOf(state.tasks, [[entry.task, action.now - action.end]]) : 0
       return {
         ...state,
-        entries,
+        entries: state.entries.map((e) => (e.id === action.id ? { ...e, end: action.end } : e)),
         overchargeAvoided: state.overchargeAvoided + avoided,
         history: [...state.history, snapshot(state)],
         notificationOpen: false,
-        desktopToast:
-          action.source === 'phone'
-            ? { id: Date.now(), text: `Timer stopped on your phone at ${fmtClock(action.end)}`, undo: false }
-            : state.desktopToast,
+        desktopToast: { id: Date.now(), text: `Timer stopped on your phone at ${fmtClock(action.end)}`, undo: false },
       }
     }
+
     case 'DISCARD_TIMER': {
       const entry = state.entries.find((e) => e.id === action.id)
-      const avoided = ((action.now - entry.start) / 60) * TASKS[entry.task].rate
       return {
         ...state,
         entries: state.entries.filter((e) => e.id !== action.id),
-        overchargeAvoided: state.overchargeAvoided + avoided,
+        overchargeAvoided: state.overchargeAvoided + priceOf(state.tasks, [[entry.task, action.now - entry.start]]),
         history: [...state.history, snapshot(state)],
         notificationOpen: false,
         desktopToast: { id: Date.now(), text: `${entry.description} timer discarded on your phone`, undo: false },
       }
     }
+
     case 'COMMIT': {
       const t = action.timer
       const base = {
@@ -63,11 +68,7 @@ function reducer(state, action) {
         overchargeAvoided: 0,
       }
       if (action.source === 'phone') {
-        return {
-          ...base,
-          desktopToast: { id: Date.now(), text: 'Yesterday was fixed on your phone.', undo: true },
-          phoneToast: null,
-        }
+        return { ...base, desktopToast: { id: Date.now(), text: 'Yesterday was fixed on your phone.', undo: true }, phoneToast: null }
       }
       return {
         ...base,
@@ -86,11 +87,13 @@ function reducer(state, action) {
         },
       }
     }
+
     case 'UNDO': {
       const prev = state.history[state.history.length - 1]
       if (!prev) return state
       return { ...state, ...prev, lastFix: null, history: state.history.slice(0, -1), desktopToast: null, phoneToast: { id: Date.now(), text: 'Last change undone' } }
     }
+
     case 'SET_REMINDER':
       return {
         ...state,
@@ -107,7 +110,6 @@ function reducer(state, action) {
     case 'CLEAR_PHONE_TOAST':
       return { ...state, phoneToast: null }
     case 'RESET':
-      resetTasks()
       return { ...initialState(), resetCount: state.resetCount + 1 }
     default:
       return state
@@ -116,20 +118,15 @@ function reducer(state, action) {
 
 export function StoreProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState)
-  const [seconds, setSeconds] = useState(0)
-
-  useEffect(() => {
-    const t = setInterval(() => setSeconds((s) => s + 1), 1000)
-    return () => clearInterval(t)
-  }, [])
-
-  const now = NOW_BASE + seconds / 60
+  // Durations are shown to the minute, so the shared clock only needs to tick twice a minute.
+  const now = useNow(30_000)
   const issues = useMemo(
     () => detectIssues(state.entries, now, state.acknowledged, state.reminderHours),
     [state.entries, now, state.acknowledged, state.reminderHours],
   )
-
-  return <StoreContext.Provider value={{ state, dispatch, now, issues }}>{children}</StoreContext.Provider>
+  const value = useMemo(() => ({ state, dispatch, now, issues }), [state, now, issues])
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
 
 export const useStore = () => useContext(StoreContext)
+export const useTasks = () => useContext(StoreContext).state.tasks

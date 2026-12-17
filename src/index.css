@@ -8,6 +8,8 @@
   --color-subtle: #f8f7f4;
   --color-line: #e5e1d9;
   --color-line-strong: #cfc9be;
+  /* Borders that identify a control (inputs, radios, switches): at least 3:1 against every surface. */
+  --color-control: #8a8479;
   --color-ink: #1d1c1a;
   --color-muted: #5f5b54;
 
@@ -15,13 +17,37 @@
   --color-accent-hover: #184c38;
   --color-accent-tint: #e7f0eb;
 
-  --color-warn: #c98a1f;
+  --color-warn: #b07818;
   --color-warn-ink: #7a4300;
   --color-warn-tint: #fdf3e1;
+  --color-warn-tint-hover: #fae8c8;
+
+  /* Text on dark (ink) surfaces, such as the Undo link in toasts. */
+  --color-on-ink-link: #9fd8bd;
+
+  /* Shadows only for layers that float above the page. */
+  --shadow-popover: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 12px rgb(0 0 0 / 0.06);
+  --shadow-toast: 0 1px 2px rgb(0 0 0 / 0.1), 0 4px 12px rgb(0 0 0 / 0.12);
+  --shadow-notification: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.12);
 
   --animate-enter: enter 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
   --animate-drop: drop 320ms cubic-bezier(0.2, 0.7, 0.3, 1);
   --animate-rise: rise 260ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+/* Types of work: each pairs a strong colour (markers) with a tint (calendar blocks). They're read from
+   inline styles rather than utility classes, so they live in :root, which Tailwind always outputs. */
+:root {
+  --color-task-terracotta: #a2522b;
+  --color-task-terracotta-tint: #f7ece6;
+  --color-task-slate: #3d6787;
+  --color-task-slate-tint: #e8eff5;
+  --color-task-stone: #6b6760;
+  --color-task-stone-tint: #efede9;
+  --color-task-moss: #5d7a4f;
+  --color-task-moss-tint: #ebf1e7;
+  --color-task-ochre: #8a6a2d;
+  --color-task-ochre-tint: #f4eee2;
 }
 
 @keyframes enter {

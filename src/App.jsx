@@ -3,8 +3,9 @@ import { BellRing, RotateCcw } from 'lucide-react'
 import { StoreProvider, useStore } from './store.jsx'
 import { Desktop } from './desktop/Desktop.jsx'
 import { Phone } from './mobile/Phone.jsx'
-import { Button } from './ui/primitives.jsx'
-import { fmtClock, plannedBlockAt } from './data.js'
+import { Button } from './ui/Button.jsx'
+import { plannedBlockAt } from './domain/entries.js'
+import { fmtClock } from './domain/format.js'
 
 export default function App() {
   return (
@@ -13,12 +14,12 @@ export default function App() {
         <div className="flex h-full min-h-[800px] flex-col bg-page text-ink">
           <PrototypeBar />
           <main className="grid min-h-0 flex-1 grid-cols-[7fr_3fr] gap-6 px-6 pb-6">
-            <section aria-label="Web app" className="flex min-h-0 min-w-0 flex-col">
+            <section aria-label="Web app" data-device="web" className="flex min-h-0 min-w-0 flex-col">
               <div className="min-h-0 flex-1">
                 <Desktop />
               </div>
             </section>
-            <section aria-label="Phone app" className="flex min-w-0 flex-col items-center justify-center">
+            <section aria-label="Phone app" data-device="phone" className="flex min-w-0 flex-col items-center justify-center">
               <Phone />
             </section>
           </main>

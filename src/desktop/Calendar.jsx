@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { AlertTriangle, Smartphone } from 'lucide-react'
-import { PLANNED, TASKS, entryEnd, fmtClock, fmtDur, entryMinutes } from '../data.js'
-import { TaskMark, cx } from '../ui/primitives.jsx'
+import { PLANNED } from '../domain/fixtures.js'
+import { entryEnd, entryMinutes } from '../domain/entries.js'
+import { fmtClock, fmtDur } from '../domain/format.js'
+import { useTasks } from '../store.jsx'
+import { TaskMark } from '../ui/TaskMark.jsx'
+import { cx } from '../ui/cx.js'
 
 const START_H = 0
 const END_H = 24
@@ -40,6 +44,7 @@ function layoutColumns(entries, now) {
 }
 
 export function Calendar({ entries, issues, focus, now, showAlerts, onOpenIssues }) {
+  const tasks = useTasks()
   const cols = layoutColumns(entries, now)
   const issueIds = new Set(issues.flatMap((i) => i.ids))
   const gaps = issues.filter((i) => i.type === 'gap')
@@ -71,7 +76,7 @@ export function Calendar({ entries, issues, focus, now, showAlerts, onOpenIssues
             <button
               type="button"
               onClick={onOpenIssues}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-warn-tint px-2 text-[13px] font-medium text-warn-ink hover:bg-[#fae8c8]"
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-warn-tint px-2 text-[13px] font-medium text-warn-ink hover:bg-warn-tint-hover"
             >
               <AlertTriangle size={14} aria-hidden />
               {issues.length} to check
@@ -104,11 +109,15 @@ export function Calendar({ entries, issues, focus, now, showAlerts, onOpenIssues
                   'absolute inset-x-2 rounded-md border border-dashed px-2.5 py-2 transition-opacity',
                   focus && focus.type !== 'gap' && 'opacity-50',
                 )}
-                style={{ top: y(p.start) + 2, height: y(p.end) - y(p.start) - 4, borderColor: TASKS[p.task].color + '99' }}
+                style={{
+                  top: y(p.start) + 2,
+                  height: y(p.end) - y(p.start) - 4,
+                  borderColor: `color-mix(in srgb, ${tasks[p.task].color} 60%, transparent)`,
+                }}
               >
                 <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
                   <TaskMark task={p.task} />
-                  {TASKS[p.task].name}
+                  {tasks[p.task].name}
                 </div>
                 <div className="mt-0.5 text-xs text-muted tabular-nums">
                   {fmtClock(p.start)}–{fmtClock(p.end)}
@@ -127,7 +136,7 @@ export function Calendar({ entries, issues, focus, now, showAlerts, onOpenIssues
                 tabIndex={showAlerts ? 0 : -1}
                 className={cx(
                   'absolute inset-x-2 flex items-center justify-center rounded-md border border-dashed border-warn bg-warn-tint/50 text-xs text-warn-ink',
-                  focus && focus.key !== g.key && 'opacity-40',
+                  focus && focus.key !== g.key && 'opacity-60',
                   !showAlerts && 'cursor-default',
                 )}
                 style={{ top: y(g.from) + 2, height: y(g.to) - y(g.from) - 4 }}
@@ -173,13 +182,14 @@ export function Calendar({ entries, issues, focus, now, showAlerts, onOpenIssues
 }
 
 function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
+  const tasks = useTasks()
   const running = e.end == null
   const top = y(e.start) + 1
   const bottom = y(entryEnd(e, now))
   const h = Math.max(bottom - top - 2, 22)
   const compact = h < 40 && !e.split
   const { col = 0, cols = 1 } = layout ?? {}
-  const t = TASKS[e.task]
+  const t = tasks[e.task]
   const Tag = onClick ? 'button' : 'div'
   const clipped = running && entryEnd(e, now) > BOTTOM
 
@@ -193,7 +203,7 @@ function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
         compact ? 'justify-center' : 'justify-start py-1.5',
         flagged && 'ring-2 ring-warn ring-offset-1',
         e.preview && 'outline outline-1 outline-dashed outline-accent',
-        dimmed && 'opacity-40',
+        dimmed && 'opacity-60',
         clipped && 'rounded-b-none',
       )}
       style={{
@@ -208,6 +218,10 @@ function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
         {!e.split && <TaskMark task={e.task} />}
         <span className="truncate text-[13px] font-medium text-ink">{e.split ? 'Two tasks in parallel' : e.description}</span>
         {!e.split && <span className="sr-only">, {t.name}</span>}
+        {/* Times are shown by position on the grid; screen readers get them as text. */}
+        <span className="sr-only">
+          , {fmtClock(e.start)} to {running ? 'now' : fmtClock(e.end)}
+        </span>
         {e.device === 'phone' && <Smartphone size={12} className="shrink-0 text-muted" aria-label="Tracked on phone" />}
         <span className="ml-auto shrink-0 pl-1 text-xs font-medium text-ink tabular-nums">{fmtDur(entryMinutes(e, now))}</span>
       </div>
@@ -217,7 +231,7 @@ function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
             <div key={i} className="flex items-center gap-1.5 text-xs text-muted">
               <TaskMark task={p.task} />
               <span className="truncate">{p.description}</span>
-              <span className="sr-only">, {TASKS[p.task].name}</span>
+              <span className="sr-only">, {tasks[p.task].name}</span>
               <span className="ml-auto shrink-0 tabular-nums">{fmtDur(p.minutes)}</span>
             </div>
           ))}

@@ -1,18 +1,20 @@
 import { Toast } from 'radix-ui'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { CLIENT, fmtDur, plannedMinutes, totals } from '../data.js'
+import { CLIENT } from '../domain/fixtures.js'
+import { plannedMinutes, totals } from '../domain/entries.js'
+import { fmtDur } from '../domain/format.js'
 import { useStore } from '../store.jsx'
-import { useReconcile } from '../reconcile.js'
+import { useReconcile } from '../reconcile/useReconcile.js'
+import { ReconcilePanel } from '../reconcile/ReconcilePanel.jsx'
 import { Calendar } from './Calendar.jsx'
-import { Panel } from './Panel.jsx'
-import { cx } from '../ui/primitives.jsx'
+import { cx } from '../ui/cx.js'
 
 export function Desktop() {
   const { state, now, issues } = useStore()
   const flow = useReconcile('web')
   const { inFlow, current, draft, setPanel } = flow
 
-  const tracked = totals(state.entries, now).minutes
+  const tracked = totals(state.entries, now, state.tasks).minutes
   const over = tracked > plannedMinutes * 1.5
 
   return (
@@ -51,7 +53,7 @@ export function Desktop() {
           onOpenIssues={() => setPanel('explain')}
         />
         <aside aria-label={CLIENT} className="flex w-[clamp(290px,36%,360px)] shrink-0 flex-col border-l border-line">
-          <Panel {...flow} issues={issues} />
+          <ReconcilePanel {...flow} issues={issues} />
         </aside>
       </div>
 
@@ -69,12 +71,12 @@ function DesktopToast() {
       key={t.id}
       duration={t.undo ? 8000 : 5000}
       onOpenChange={(open) => !open && dispatch({ type: 'CLEAR_DESKTOP_TOAST' })}
-      className="flex items-center gap-4 rounded-lg bg-ink px-4 py-3 text-sm text-white shadow-[0_1px_2px_rgb(0_0_0/0.1),0_4px_12px_rgb(0_0_0/0.12)] data-[state=open]:animate-enter"
+      className="flex items-center gap-4 rounded-lg bg-ink px-4 py-3 text-sm text-white shadow-toast data-[state=open]:animate-enter"
     >
       <Toast.Title>{t.text}</Toast.Title>
       {t.undo && (
         <Toast.Action altText="Undo the change" asChild>
-          <button type="button" onClick={() => dispatch({ type: 'UNDO' })} className="font-medium text-[#9fd8bd] underline-offset-2 hover:underline">
+          <button type="button" onClick={() => dispatch({ type: 'UNDO' })} className="font-medium text-on-ink-link underline-offset-2 hover:underline">
             Undo
           </button>
         </Toast.Action>
