@@ -78,7 +78,7 @@ export function Desktop() {
     const leftover = detectIssues(fullDraft, now, [], state.reminderHours)
       .filter((i) => i.type === 'gap' && answeredGaps.some((g) => i.from >= g.from && i.to <= g.to))
       .map((i) => i.key)
-    dispatch({ type: 'COMMIT', entries: fullDraft.map(({ preview, ...e }) => e), acknowledged: leftover, fix: measureFix() })
+    dispatch({ type: 'COMMIT', entries: fullDraft.map(({ preview, ...e }) => e), acknowledged: leftover, fix: measureFix(), stoppedTimer: openSteps.some((s) => s.type === 'long') })
     setPanel('summary')
     setSteps([])
   }

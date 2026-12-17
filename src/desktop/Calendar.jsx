@@ -177,6 +177,7 @@ function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
   const top = y(e.start) + 1
   const bottom = y(entryEnd(e, now))
   const h = Math.max(bottom - top - 2, 22)
+  const compact = h < 40 && !e.split
   const { col = 0, cols = 1 } = layout ?? {}
   const t = TASKS[e.task]
   const Tag = onClick ? 'button' : 'div'
@@ -187,7 +188,9 @@ function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cx(
-        'absolute flex flex-col justify-start overflow-hidden rounded-md px-2 py-1.5 text-left transition-[opacity,box-shadow] duration-200',
+        'absolute flex flex-col overflow-hidden rounded-md px-2 text-left transition-[opacity,box-shadow] duration-200',
+        // Short blocks centre their single line; taller ones stack from the top.
+        compact ? 'justify-center' : 'justify-start py-1.5',
         flagged && 'ring-2 ring-warn ring-offset-1',
         e.preview && 'outline outline-1 outline-dashed outline-accent',
         dimmed && 'opacity-40',
@@ -201,11 +204,11 @@ function Block({ entry: e, now, layout, flagged, dimmed, onClick }) {
         background: t.tint,
       }}
     >
-      <div className="flex items-baseline gap-1.5">
-        {!e.split && <TaskMark task={e.task} className="translate-y-px" />}
+      <div className="flex items-center gap-1.5 leading-5">
+        {!e.split && <TaskMark task={e.task} />}
         <span className="truncate text-[13px] font-medium text-ink">{e.split ? 'Two tasks in parallel' : e.description}</span>
         {!e.split && <span className="sr-only">, {t.name}</span>}
-        {e.device === 'phone' && <Smartphone size={12} className="shrink-0 translate-y-px text-muted" aria-label="Tracked on phone" />}
+        {e.device === 'phone' && <Smartphone size={12} className="shrink-0 text-muted" aria-label="Tracked on phone" />}
         <span className="ml-auto shrink-0 pl-1 text-xs font-medium text-ink tabular-nums">{fmtDur(entryMinutes(e, now))}</span>
       </div>
       {e.split && (

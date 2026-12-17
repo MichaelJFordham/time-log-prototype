@@ -46,7 +46,13 @@ function reducer(state, action) {
         history: [...state.history, snapshot(state)],
         lastFix: action.fix,
         overchargeAvoided: 0,
-        desktopToast: { id: Date.now(), text: 'Yesterday saved. Your phone shows the same record.', undo: true },
+        desktopToast: {
+          id: Date.now(),
+          text: action.stoppedTimer
+            ? 'Saved changes for yesterday. The timer was stopped on your phone, too.'
+            : 'Saved changes for yesterday.',
+          undo: true,
+        },
         phoneToast: { id: Date.now(), text: 'Yesterday updated from the web' },
       }
     case 'UNDO': {
